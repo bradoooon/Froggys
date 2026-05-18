@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockVoz — Control de Inventario IA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Fira+Code:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/output.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+  <style>
+    :root {
+      --bg-base:    #0a0c0f;
+      --bg-card:    #10141a;
+      --bg-elevated:#171d27;
+      --border:     #1e2733;
+      --border-lit: #2e3f54;
+      --accent:     #00e5a0;
+      --accent-dim: #00c98a22;
+      --amber:      #f59e0b;
+      --amber-dim:  #f59e0b22;
+      --red:        #ef4444;
+      --red-dim:    #ef444422;
+      --text-1:     #e8edf3;
+      --text-2:     #7a8fa6;
+      --text-3:     #3d5166;
+      --font-display: 'Syne', sans-serif;
+      --font-body:    'DM Sans', sans-serif;
+      --font-mono:    'Fira Code', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text-1);
+      font-family: var(--font-body);
+      font-size: 14px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Noise texture overlay ─── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.4;
+    }
+
+    /* ─── Scrollbar ─── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 2px; }
+
+    /* ─── Layout shell ─── */
+    .shell { display: flex; height: 100vh; overflow: hidden; }
+
+    /* ─── Sidebar ─── */
+    .sidebar {
+      width: 68px;
+      background: var(--bg-card);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 0;
+      gap: 6px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 10;
+    }
+
+    .sidebar-logo {
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      margin-bottom: 24px;
+      opacity: 0.9;
+    }
+
+    .nav-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      position: relative;
+      color: var(--text-3);
+    }
+
+    .nav-btn:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border);
+      color: var(--text-2);
+    }
+
+    .nav-btn.active {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+      box-shadow: 0 0 16px var(--accent-dim);
+    }
+
+    .nav-btn svg { width: 20px; height: 20px; }
+
+    .nav-btn .tooltip {
+      position: absolute;
+      left: calc(100% + 12px);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-lit);
+      color: var(--text-1);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s;
+      z-index: 100;
+    }
+
+    .nav-btn:hover .tooltip { opacity: 1; }
+
+    .sidebar-spacer { flex: 1; }
+
+    /* ─── Main content ─── */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ─── Top bar ─── */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 8;
+      background: var(--bg-base);
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .topbar-breadcrumb {
+      font-family: var(--font-display);
+      font-size: 13px;
+      color: var(--text-2);
+    }
+
+    .topbar-breadcrumb span {
+      color: var(--text-1);
+      font-weight: 700;
+    }
+
+    .topbar-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--accent-dim); }
+      50% { opacity: 0.8; box-shadow: 0 0 0 4px transparent; }
+    }
+
+    .status-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      letter-spacing: 0.05em;
+    }
+
+    .clock {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-3);
+      padding-left: 12px;
+      border-left: 1px solid var(--border);
+    }
+
+    /* ─── Sections ─── */
+    .section {
+      display: none;
+      padding: 32px;
+      animation: fade-in 0.3s ease;
+    }
+
+    .section.active { display: block; }
+
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── Section title ─── */
+    .section-header {
+      margin-bottom: 28px;
+    }
+
+    .section-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--text-1);
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+
+    /* ─── Card ─── */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+
+    .card:hover { border-color: var(--border-lit); }
+
+    .card-pad { padding: 24px; }
+
+    /* ─── KPI Grid ─── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s, transform 0.2s;
+      cursor: default;
+    }
+
+    .kpi-card:hover {
+      border-color: var(--border-lit);
+      transform: translateY(-2px);
+    }
+
+    .kpi-card::before {
+      content: '';
+      position: absolute;
+      top: 0; right: 0;
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      filter: blur(40px);
+      opacity: 0.35;
+      transition: opacity 0.3s;
+    }
+
+    .kpi-card:hover::before { opacity: 0.6; }
+
+    .kpi-card.green::before  { background: var(--accent); }
+    .kpi-card.amber::before  { background: var(--amber); }
+    .kpi-card.blue::before   { background: #3b82f6; }
+    .kpi-card.red::before    { background: var(--red); }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-3);
+      margin-bottom: 10px;
+    }
+
+    .kpi-value {
+      font-family: var(--font-display);
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--text-1);
+      letter-spacing: -0.03em;
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+
+    .kpi-delta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .kpi-delta.up   { color: var(--accent); }
+    .kpi-delta.down { color: var(--red); }
+    .kpi-delta.neutral { color: var(--text-3); }
+
+    /* ─── Chart grid ─── */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 900px) {
+      .chart-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-wrap {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .chart-label {
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-2);
+      margin-bottom: 20px;
+      letter-spacing: 0.01em;
+    }
+
+    .chart-canvas-wrap { position: relative; height: 200px; }
+
+    /* ─── Voice Panel ─── */
+    .voice-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 32px 48px;
+      text-align: center;
+    }
+
+    .mic-ring-outer {
+      position: relative;
+      width: 140px;
+      height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 32px;
+    }
+
+    .mic-ring-outer::before, .mic-ring-outer::after {
+      content: '';
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid var(--accent);
+      opacity: 0;
+      animation: none;
+    }
+
+    .mic-btn {
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 2px solid var(--border-lit);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.25s ease;
+      position: relative;
+      z-index: 2;
+      color: var(--text-2);
+    }
+
+    .mic-btn svg { width: 36px; height: 36px; transition: color 0.2s; }
+
+    .mic-btn:hover {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: scale(1.05);
+      box-shadow: 0 0 32px var(--accent-dim);
+    }
+
+    /* RECORDING STATE */
+    .mic-btn.recording {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+      box-shadow: 0 0 40px #00e5a066;
+      animation: mic-pulse 1.4s ease-in-out infinite;
+    }
+
+    .mic-ring-outer.recording::before {
+      width: 116px; height: 116px;
+      opacity: 0.4;
+      animation: ring-out 1.4s ease-out infinite;
+    }
+
+    .mic-ring-outer.recording::after {
+      width: 140px; height: 140px;
+      opacity: 0.2;
+      animation: ring-out 1.4s ease-out 0.4s infinite;
+    }
+
+    @keyframes mic-pulse {
+      0%, 100% { box-shadow: 0 0 30px #00e5a055; }
+      50%       { box-shadow: 0 0 55px #00e5a099; }
+    }
+
+    @keyframes ring-out {
+      0%   { transform: scale(0.9); opacity: 0.5; }
+      100% { transform: scale(1.3); opacity: 0; }
+    }
+
+    .voice-headline {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-1);
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+
+    .voice-sub {
+      font-size: 13px;
+      color: var(--text-2);
+      max-width: 420px;
+      line-height: 1.6;
+      margin-bottom: 32px;
+    }
+
+    /* ─── Transcript area ─── */
+    .transcript-area {
+      width: 100%;
+      max-width: 640px;
+      margin: 0 auto 24px;
+    }
+
+    .transcript-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-2);
+      min-height: 56px;
+      line-height: 1.6;
+      transition: border-color 0.2s;
+    }
+
+    .transcript-box.has-content {
+      color: var(--text-1);
+      border-color: var(--border-lit);
+    }
+
+    /* ─── AI Response area ─── */
+    .ai-response {
+      width: 100%;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .ai-response-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-3);
+      margin-bottom: 10px;
+    }
+
+    .ai-response-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      min-height: 80px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ai-response-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-elevated);
+    }
+
+    .ai-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      padding: 2px 7px;
+      letter-spacing: 0.1em;
+    }
+
+    .ai-response-body {
+      padding: 16px;
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.6;
+      flex: 1;
+    }
+
+    .ai-response-body.active { color: var(--text-1); }
+
+    /* ─── Thinking animation ─── */
+    .thinking {
+      display: flex;
+      gap: 5px;
+      padding: 4px 0;
+    }
+
+    .thinking span {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.5;
+      animation: think 1s ease-in-out infinite;
+    }
+
+    .thinking span:nth-child(2) { animation-delay: 0.2s; }
+    .thinking span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes think {
+      0%, 100% { opacity: 0.3; transform: translateY(0); }
+      50%       { opacity: 1;   transform: translateY(-4px); }
+    }
+
+    /* ─── History list ─── */
+    .history-list {
+      width: 100%;
+      max-width: 640px;
+      margin: 24px auto 0;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      animation: fade-in 0.3s ease;
+    }
+
+    .history-item:last-child { border-bottom: none; }
+
+    .history-icon {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      font-size: 14px;
+    }
+
+    .history-icon.sale { background: var(--accent-dim); color: var(--accent); }
+    .history-icon.purchase { background: var(--amber-dim); color: var(--amber); }
+
+    .history-text { flex: 1; }
+    .history-title { font-size: 13px; color: var(--text-1); font-weight: 500; }
+    .history-time { font-family: var(--font-mono); font-size: 10px; color: var(--text-3); margin-top: 2px; }
+
+    .history-amount {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .history-amount.sale     { color: var(--accent); }
+    .history-amount.purchase { color: var(--amber); }
+
+    /* ─── Inventory table ─── */
+    .table-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .search-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-1);
+      outline: none;
+      flex: 1;
+      max-width: 320px;
+      transition: border-color 0.2s;
+    }
+
+    .search-box::placeholder { color: var(--text-3); }
+    .search-box:focus { border-color: var(--accent); }
+
+    .filter-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-2);
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.05em;
+    }
+
+    .filter-btn:hover,
+    .filter-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    .table-wrap {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    table { width: 100%; border-collapse: collapse; }
+
+    thead { background: var(--bg-elevated); }
+
+    th {
+      padding: 12px 20px;
+      text-align: left;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-3);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 14px 20px;
+      font-size: 13px;
+      color: var(--text-1);
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    tbody tr {
+      transition: background 0.15s;
+    }
+
+    tbody tr:hover { background: var(--bg-elevated); }
+
+    /* Stock badge */
+    .stock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .stock-badge.ok     { background: var(--accent-dim); color: var(--accent); }
+    .stock-badge.low    { background: var(--amber-dim);  color: var(--amber); }
+    .stock-badge.empty  { background: var(--red-dim);    color: var(--red); }
+
+    .stock-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Category pill */
+    .cat-pill {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border-lit);
+      color: var(--text-2);
+      text-transform: uppercase;
+    }
+
+    /* Price columns */
+    .price { font-family: var(--font-mono); font-size: 13px; }
+    .price.buy  { color: var(--text-2); }
+    .price.sell { color: var(--text-1); font-weight: 500; }
+
+    /* ─── Misc ─── */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 24px 0;
+    }
+
+    .empty-state {
+      padding: 48px 24px;
+      text-align: center;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    /* ─── Toasts ─── */
+    #toast-container {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 9998;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toast {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-lit);
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-1);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      animation: toast-in 0.3s ease;
+      max-width: 320px;
+      box-shadow: 0 8px 32px #0008;
+    }
+
+    .toast.success { border-color: var(--accent); }
+    .toast.error   { border-color: var(--red); }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateX(20px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes toast-out {
+      from { opacity: 1; transform: translateX(0); }
+      to   { opacity: 0; transform: translateX(20px); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════ SHELL ═══════════════ -->
+<div class="shell">
+
+  <!-- ─── SIDEBAR ─── -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">SV</div>
+
+    <!-- Voice -->
+    <button class="nav-btn active" data-section="voz" onclick="navigate('voz', this)" aria-label="Panel de voz">
+      <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+      </svg>
+      <span class="tooltip">Inicio</span>
+    </button>
+
+    <!-- Dashboard -->
+    <button class="nav-btn" data-section="dashboard" onclick="navigate('dashboard', this)" aria-label="Dashboard">
+      <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" stroke-linecap="round"/>
+        <rect x="14" y="3" width="7" height="7" rx="1.5" stroke-linecap="round"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.5" stroke-linecap="round"/>
+        <rect x="14" y="14" width="7" height="7" rx="1.5" stroke-linecap="round"/>
+      </svg>
+      <span class="tooltip">Dashboard</span>
+    </button>
+
+    <!-- Inventory -->
+    <button class="nav-btn" data-section="inventario" onclick="navigate('inventario', this)" aria-label="Inventario">
+      <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M20 7L12 3 4 7m16 0v10l-8 4m8-14l-8 4m0 10V11M4 7v10l8 4"/>
+      </svg>
+      <span class="tooltip">Inventario</span>
+    </button>
+
+    <div class="sidebar-spacer"></div>
+
+    <!-- Settings stub -->
+    <button class="nav-btn" aria-label="Configuración">
+      <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3"/>
+        <path stroke-linecap="round"
+          d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72 1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+      </svg>
+      <span class="tooltip">Configuración</span>
+    </button>
+  </aside>
+
+  <!-- ─── MAIN ─── -->
+  <div class="main">
+
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <p class="topbar-breadcrumb">Froggys / <span id="breadcrumb-title">Panel de Control</span></p>
+      <div class="topbar-right">
+        <div class="status-dot"></div>
+        <span class="status-label">Conectado · Supabase</span>
+        <span class="clock" id="clock">00:00:00</span>
+      </div>
+    </header>
+
+    <!-- ══════════ SECTION: VOZ ══════════ -->
+    <section class="section active" id="section-voz">
+      <div class="section-header">
+        <p class="section-eyebrow">// módulo principal</p>
+        <h1 class="section-title">Captura por Voz</h1>
+      </div>
+
+      <div class="card">
+        <div class="voice-hero">
+          <!-- Mic button -->
+          <div class="mic-ring-outer" id="mic-ring">
+            <button class="mic-btn" id="mic-btn" onclick="toggleRecording()" aria-label="Activar micrófono">
+              <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+              </svg>
+            </button>
+          </div>
+
+          <h2 class="voice-headline" id="voice-headline">Toca para grabar</h2>
+          <p class="voice-sub">Dicta una transacción para actualizar el inventario.</p>
+
+          <!-- Transcript -->
+          <div class="transcript-area">
+            <div class="transcript-box" id="transcript-box">
+              Esperando entrada de voz…
+            </div>
+          </div>
+
+          <!-- AI Response -->
+          <div class="ai-response">
+            <p class="ai-response-label">Respuesta de la IA</p>
+            <div class="ai-response-box">
+              <div class="ai-response-header">
+                <span class="ai-badge">IA</span>
+                <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-3)">Gemini 1.5 Flash</span>
+              </div>
+              <div class="ai-response-body" id="ai-response-body">
+                El resultado del procesamiento aparecerá aquí…
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- History -->
+        <div style="padding:0 32px 32px;">
+          <p style="font-family:var(--font-mono);font-size:10px;letter-spacing:.15em;text-transform:uppercase;color:var(--text-3);margin-bottom:12px;">Registro reciente</p>
+          <div class="history-list" id="history-list" style="max-width:100%;margin:0;">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ SECTION: DASHBOARD ══════════ -->
+    <section class="section" id="section-dashboard">
+      <div class="section-header">
+        <p class="section-eyebrow">// resumen operacional</p>
+        <h1 class="section-title">Dashboard</h1>
+      </div>
+
+      <!-- KPIs -->
+      <div class="kpi-grid">
+        <div class="kpi-card green">
+          <p class="kpi-label">Ventas Hoy</p>
+          <p class="kpi-value" id="kpi-ventas">$0.00</p>
+          <p class="kpi-delta up" id="kpi-ventas-delta">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>
+            +12.4% vs última venta
+          </p>
+        </div>
+        <div class="kpi-card amber">
+          <p class="kpi-label">Ganancia Neta</p>
+          <p class="kpi-value" id="kpi-ganancia">$0.00</p>
+          <p class="kpi-delta up" id="kpi-ganancia-delta">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>
+            +8.1% vs última venta
+          </p>
+        </div>
+        <div class="kpi-card blue">
+          <p class="kpi-label">Transacciones</p>
+          <p class="kpi-value" id="kpi-tx">0</p>
+          <p class="kpi-delta neutral">─ hoy</p>
+        </div>
+        <div class="kpi-card red">
+          <p class="kpi-label">Stock Bajo</p>
+          <p class="kpi-value" id="kpi-low">0</p>
+          <p class="kpi-delta down">productos críticos</p>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="chart-grid">
+        <div class="chart-wrap">
+          <p class="chart-label">Ingresos — Últimos 7 días</p>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-ingresos"></canvas>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <p class="chart-label">Productos más vendidos</p>
+          <div class="chart-canvas-wrap">
+            <canvas id="chart-productos"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent transactions table -->
+      <div class="card">
+        <div class="card-pad" style="border-bottom:1px solid var(--border);">
+          <p style="font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--text-1);">Ventas recientes</p>
+        </div>
+        <div class="table-wrap" style="border:none;border-radius:0;">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Cant.</th>
+                <th>Ingreso</th>
+                <th>Hora</th>
+              </tr>
+            </thead>
+            <tbody id="recent-sales-body">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ SECTION: INVENTARIO ══════════ -->
+    <section class="section" id="section-inventario">
+      <div class="section-header">
+        <p class="section-eyebrow">// catálogo en tiempo real</p>
+        <h1 class="section-title">Inventario</h1>
+      </div>
+
+      <div class="table-toolbar">
+        <input
+          class="search-box"
+          type="search"
+          placeholder="Buscar producto…"
+          id="inv-search"
+          oninput="filterInventory(this.value)"
+        />
+        <button class="filter-btn active" id="filter-all" onclick="setFilter('todos', this)">TODOS</button>
+        <button class="filter-btn" id="filter-agua" onclick="setFilter('Agua', this)">AGUA</button>
+        <button class="filter-btn" id="filter-leche" onclick="setFilter('Leche', this)">LECHE</button>
+        <button class="filter-btn" id="filter-especiales" onclick="setFilter('Especiales', this)">ESPECIALES</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th>P. Compra</th>
+              <th>P. Venta</th>
+              <th>Margen</th>
+              <th>Stock</th>
+            </tr>
+          </thead>
+          <tbody id="inventory-body">
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div><!-- /main -->
+</div><!-- /shell -->
+
+<!-- ─── TOAST CONTAINER ─── -->
+<div id="toast-container"></div>
+
+<!-- ════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════ -->
+<script>
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 1.  MOCK DATA (replace with /api/... fetch calls)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const MOCK_PRODUCTOS = [
+  { id:1,  nombre:'Agua de Limón 500ml',  precio_compra:4.50, precio_venta:12.00, stock:48, categoria:'Bebidas' },
+  { id:2,  nombre:'Leche Entera 1L',      precio_compra:18.00, precio_venta:26.00, stock:5, categoria:'Lácteos' },
+  { id:3,  nombre:'Refresco Cola 600ml',  precio_compra:8.00,  precio_venta:16.00, stock:22, categoria:'Bebidas' },
+  { id:4,  nombre:'Papas Fritas 45g',     precio_compra:9.50,  precio_venta:18.00, stock:3, categoria:'Snacks' },
+  { id:5,  nombre:'Yogurt Natural 1kg',   precio_compra:22.00, precio_venta:38.00, stock:0, categoria:'Lácteos' },
+  { id:6,  nombre:'Agua Mineral 1.5L',    precio_compra:6.00,  precio_venta:14.00, stock:60, categoria:'Bebidas' },
+  { id:7,  nombre:'Jugo de Naranja 1L',   precio_compra:20.00, precio_venta:34.00, stock:11, categoria:'Bebidas' },
+  { id:8,  nombre:'Queso Oaxaca 400g',    precio_compra:38.00, precio_venta:65.00, stock:7, categoria:'Lácteos' },
+  { id:9,  nombre:'Galletas Marias 150g', precio_compra:7.00,  precio_venta:15.00, stock:18, categoria:'Snacks' },
+  { id:10, nombre:'Sabritas Original',    precio_compra:11.00, precio_venta:22.00, stock:2, categoria:'Snacks' },
+];
+
+const MOCK_VENTAS_HOY = [
+  { producto:'Agua de Limón 500ml', cantidad:4, ingreso_total:48.00, fecha: new Date(Date.now()-3*60000) },
+  { producto:'Leche Entera 1L',     cantidad:2, ingreso_total:52.00, fecha: new Date(Date.now()-12*60000) },
+  { producto:'Papas Fritas 45g',    cantidad:3, ingreso_total:54.00, fecha: new Date(Date.now()-25*60000) },
+  { producto:'Refresco Cola 600ml', cantidad:5, ingreso_total:80.00, fecha: new Date(Date.now()-45*60000) },
+  { producto:'Agua Mineral 1.5L',   cantidad:2, ingreso_total:28.00, fecha: new Date(Date.now()-80*60000) },
+];
+
+const MOCK_INGRESOS_7D = {
+  labels: ['Lun','Mar','Mié','Jue','Vie','Sáb','Hoy'],
+  data:   [320, 480, 290, 670, 510, 890, 262],
+};
+
+const MOCK_TOP_PRODUCTOS = {
+  labels: ['Agua Limón','Refresco','Leche','Papas','Agua Mineral'],
+  data:   [48, 32, 28, 19, 15],
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 2.  NAVIGATION
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const BREADCRUMBS = { voz:'Panel de Voz', dashboard:'Dashboard', inventario:'Inventario' };
+
+function navigate(section, btn) {
+  // Sections
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById(`section-${section}`).classList.add('active');
+
+  // Nav buttons
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+
+  // Breadcrumb
+  document.getElementById('breadcrumb-title').textContent = BREADCRUMBS[section] || section;
+
+  // Init charts lazily
+  if (section === 'dashboard') initCharts();
+  if (section === 'inventario') renderInventory();
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 3.  CLOCK
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function updateClock() {
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  document.getElementById('clock').textContent =
+    `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 4.  VOICE RECORDING — MediaRecorder + Groq Whisper
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let isRecording   = false;
+let mediaRecorder = null;
+let audioChunks   = [];
+ 
+function toggleRecording() {
+  if (isRecording) {
+    mediaRecorder?.stop(); // dispara onstop → procesa el audio
+  } else {
+    startRecording();
+  }
+}
+ 
+// ── Iniciar grabación ───────────────────────────
+async function startRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+ 
+    audioChunks   = [];
+    mediaRecorder = new MediaRecorder(stream);
+    isRecording   = true;
+ 
+    // — UI: estado grabando —
+    const btn  = document.getElementById('mic-btn');
+    const ring = document.getElementById('mic-ring');
+    btn.classList.add('recording');
+    ring.classList.add('recording');
+    document.getElementById('voice-headline').textContent = 'Escuchando… toca de nuevo para detener';
+    document.getElementById('transcript-box').textContent = '⬤  Grabando…';
+    document.getElementById('transcript-box').classList.remove('has-content');
+    document.getElementById('ai-response-body').classList.remove('active');
+    document.getElementById('ai-response-body').textContent = '';
+ 
+    // — Acumular chunks de audio mientras graba —
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) audioChunks.push(e.data);
+    };
+ 
+    // — Al detener: enviar audio a Groq Whisper —
+    mediaRecorder.onstop = async () => {
+      isRecording = false;
+      stream.getTracks().forEach(t => t.stop()); // apagar indicador del micrófono
+ 
+      btn.classList.remove('recording');
+      ring.classList.remove('recording');
+      document.getElementById('voice-headline').textContent = 'Transcribiendo…';
+      document.getElementById('ai-response-body').innerHTML =
+        '<div class="thinking"><span></span><span></span><span></span></div>';
+ 
+      // Construir blob y enviarlo como FormData al backend
+      const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+      const formData  = new FormData();
+      formData.append('audio', audioBlob, 'grabacion.webm');
+ 
+      try {
+        // — Paso 1: Transcribir con Groq Whisper vía backend —
+        const transcribeRes = await fetch('/api/transcribir', {
+          method: 'POST',
+          body:   formData,  // sin Content-Type manual, FormData lo pone solo
+        });
+ 
+        const transcribeData = await transcribeRes.json();
+ 
+        if (!transcribeRes.ok) throw new Error(transcribeData.error || 'Error al transcribir.');
+ 
+        const phrase = transcribeData.texto?.trim();
+ 
+        if (!phrase) {
+          document.getElementById('voice-headline').textContent = 'Toca para grabar';
+          document.getElementById('transcript-box').textContent = 'No se detectó voz. Intenta de nuevo.';
+          document.getElementById('ai-response-body').textContent = '';
+          return;
+        }
+ 
+        // Mostrar lo que Whisper escuchó
+        document.getElementById('transcript-box').textContent = `"${phrase}"`;
+        document.getElementById('transcript-box').classList.add('has-content');
+        document.getElementById('voice-headline').textContent = 'Procesando…';
+ 
+        // — Paso 2: Procesar la frase con la lógica de inventario —
+        await enviarAlBackend(phrase);
+ 
+      } catch (err) {
+        console.error('Error en transcripción:', err);
+        document.getElementById('voice-headline').textContent = 'Toca para grabar';
+        document.getElementById('transcript-box').textContent = `⚠️ ${err.message}`;
+        document.getElementById('transcript-box').classList.remove('has-content');
+        document.getElementById('ai-response-body').textContent = '';
+        showToast(err.message, 'error');
+      }
+    };
+ 
+    mediaRecorder.start();
+ 
+  } catch (err) {
+    isRecording = false;
+    const msg = err.name === 'NotAllowedError'
+      ? 'Permiso de micrófono denegado. Habilítalo en la barra del navegador.'
+      : `Error al acceder al micrófono: ${err.message}`;
+    document.getElementById('voice-headline').textContent = 'Toca para grabar';
+    document.getElementById('transcript-box').textContent = msg;
+    showToast(msg, 'error');
+  }
+}
+ 
+// ── Enviar frase transcrita al backend ──────────
+async function enviarAlBackend(phrase) {
+  const aiBody = document.getElementById('ai-response-body');
+  aiBody.classList.remove('active');
+  aiBody.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
+ 
+  try {
+    const response = await fetch('/api/procesar-inventario', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ texto: phrase }),
+    });
+ 
+    const data = await response.json();
+ 
+    if (!response.ok) {
+      aiBody.textContent = `⚠️ ${data.error}`;
+      aiBody.classList.add('active');
+      document.getElementById('voice-headline').textContent = 'Toca para grabar';
+      showToast(data.error, 'error');
+      return;
+    }
+ 
+    aiBody.textContent = data.message;
+    aiBody.classList.add('active');
+    document.getElementById('voice-headline').textContent = 'Toca para grabar';
+    addHistoryItem(phrase);
+    showToast('Transacción registrada.', 'success');
+ 
+  } catch (error) {
+    aiBody.textContent = 'Error al conectar con el servidor.';
+    aiBody.classList.add('active');
+    document.getElementById('voice-headline').textContent = 'Toca para grabar';
+    showToast('Error de conexión con el servidor.', 'error');
+  }
+}
+
+// ── History ────────────────────────────────────
+const historyData = [];
+
+function addHistoryItem(phrase) {
+  const isVenta = phrase.toLowerCase().startsWith('vend');
+  historyData.unshift({ phrase, isVenta, time: new Date() });
+
+  const list = document.getElementById('history-list');
+  if (!list) return;
+
+  const item = document.createElement('div');
+  item.className = 'history-item';
+
+  const pad = n => String(n).padStart(2,'0');
+  const t   = new Date();
+  const timeStr = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+
+  item.innerHTML = `
+    <div class="history-icon ${isVenta ? 'sale':'purchase'}">
+      ${isVenta ? '↑' : '↓'}
+    </div>
+    <div class="history-text">
+      <p class="history-title">${phrase}</p>
+      <p class="history-time">Hace un momento · ${timeStr}</p>
+    </div>
+    <span class="history-amount ${isVenta ? 'sale':'purchase'}">
+      ${isVenta ? 'Venta' : 'Compra'}
+    </span>
+  `;
+
+  list.prepend(item);
+}
+
+// Init some history
+['Vendí 4 aguas de limón', 'Compré 10 leches', 'Vendí 3 refrescos'].forEach((p, i) => {
+  setTimeout(() => addHistoryItem(p), i * 80);
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 5.  DASHBOARD – KPIs + CHARTS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let chartsInitialized = false;
+
+function initCharts() {
+  if (chartsInitialized) return;
+  chartsInitialized = true;
+
+  // KPIs (derived from mock data)
+  const totalVentas   = MOCK_VENTAS_HOY.reduce((s,v) => s + v.ingreso_total, 0);
+  const gananciaTotal = MOCK_VENTAS_HOY.reduce((s,v) => {
+    // rough margin: ~40% of revenue
+    return s + v.ingreso_total * 0.42;
+  }, 0);
+  const lowStock = MOCK_PRODUCTOS.filter(p => p.stock <= 5).length;
+
+  animateValue('kpi-ventas', 0, totalVentas, 800, v => `$${v.toFixed(2)}`);
+  animateValue('kpi-ganancia', 0, gananciaTotal, 900, v => `$${v.toFixed(2)}`);
+  animateValue('kpi-tx', 0, MOCK_VENTAS_HOY.length, 600, v => Math.round(v));
+  animateValue('kpi-low', 0, lowStock, 500, v => Math.round(v));
+
+  // ─── Chart.js global defaults ───
+  Chart.defaults.color = '#7a8fa6';
+  Chart.defaults.font.family = "'Fira Code', monospace";
+  Chart.defaults.font.size   = 11;
+  Chart.defaults.borderColor = '#1e2733';
+
+  // ─── Line chart: ingresos 7 días ───
+  const ctxLine = document.getElementById('chart-ingresos').getContext('2d');
+  const gradient = ctxLine.createLinearGradient(0, 0, 0, 200);
+  gradient.addColorStop(0,   'rgba(0,229,160,0.3)');
+  gradient.addColorStop(1,   'rgba(0,229,160,0.0)');
+
+  new Chart(ctxLine, {
+    type: 'line',
+    data: {
+      labels: MOCK_INGRESOS_7D.labels,
+      datasets: [{
+        label: 'Ingresos ($)',
+        data: MOCK_INGRESOS_7D.data,
+        fill: true,
+        backgroundColor: gradient,
+        borderColor: '#00e5a0',
+        borderWidth: 2,
+        pointBackgroundColor: '#00e5a0',
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        tension: 0.4,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: '#1e2733' } },
+        y: { grid: { color: '#1e2733' }, ticks: { callback: v => `$${v}` } },
+      }
+    }
+  });
+
+  // ─── Bar chart: top productos ───
+  const ctxBar = document.getElementById('chart-productos').getContext('2d');
+  new Chart(ctxBar, {
+    type: 'bar',
+    data: {
+      labels: MOCK_TOP_PRODUCTOS.labels,
+      datasets: [{
+        label: 'Unidades vendidas',
+        data: MOCK_TOP_PRODUCTOS.data,
+        backgroundColor: [
+          '#00e5a044','#00e5a077','#00e5a0aa','#00e5a0cc','#00e5a0',
+        ],
+        borderColor: '#00e5a0',
+        borderWidth: 1,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: '#1e2733' } },
+      }
+    }
+  });
+
+  // ─── Recent sales table ───
+  const tbody = document.getElementById('recent-sales-body');
+  MOCK_VENTAS_HOY.forEach(v => {
+    const pad = n => String(n).padStart(2,'0');
+    const t   = v.fecha;
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td>${v.producto}</td>
+      <td style="font-family:var(--font-mono)">${v.cantidad}</td>
+      <td style="font-family:var(--font-mono);color:var(--accent)">$${v.ingreso_total.toFixed(2)}</td>
+      <td style="font-family:var(--font-mono);color:var(--text-3)">${pad(t.getHours())}:${pad(t.getMinutes())}</td>
+    `;
+    tbody.appendChild(row);
+  });
+
+  // ─── fetch real data example ───
+  // fetch('/api/dashboard').then(r=>r.json()).then(data => { /* update KPIs & charts */ });
+}
+
+function animateValue(id, from, to, duration, fmt) {
+  const el    = document.getElementById(id);
+  const start = performance.now();
+  const tick  = now => {
+    const p = Math.min((now - start) / duration, 1);
+    const v = from + (to - from) * easeOut(p);
+    el.textContent = fmt(v);
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 6.  INVENTORY TABLE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let activeFilter = 'todos';
+
+function stockBadge(stock) {
+  if (stock === 0) return `<span class="stock-badge empty"><span class="stock-dot"></span>Sin stock</span>`;
+  if (stock <= 5)  return `<span class="stock-badge low"><span class="stock-dot"></span>${stock}</span>`;
+  return               `<span class="stock-badge ok"><span class="stock-dot"></span>${stock}</span>`;
+}
+
+async function renderInventory(search = '', filter = activeFilter) {
+  const tbody = document.getElementById('inventory-body');
+  tbody.innerHTML = `
+    <tr><td colspan="7">
+      <div class="thinking" style="justify-content:center;padding:20px;">
+        <span></span><span></span><span></span>
+      </div>
+    </td></tr>`;
+
+  try {
+    const res            = await fetch('/api/productos');
+    const productosReales = await res.json();
+
+    const query = search.toLowerCase();
+    const rows  = productosReales.filter(p => {
+      const matchFilter = filter === 'todos' || p.categoria === filter;
+      const matchSearch = !query || p.nombre.toLowerCase().includes(query) || p.categoria.toLowerCase().includes(query);
+      return matchFilter && matchSearch;
+    });
+
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">Sin resultados para "${search}"</div></td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = '';
+    rows.forEach((p, i) => {
+      const margin = (((p.precio_venta - p.precio_compra) / p.precio_venta) * 100).toFixed(0);
+      const tr     = document.createElement('tr');
+      tr.style.animationDelay = `${i * 30}ms`;
+      tr.innerHTML = `
+        <td style="font-family:var(--font-mono);color:var(--text-3)">${String(p.id).padStart(3,'0')}</td>
+        <td style="font-weight:500;">${p.nombre}</td>
+        <td><span class="cat-pill">${p.categoria}</span></td>
+        <td class="price buy">$${p.precio_compra.toFixed(2)}</td>
+        <td class="price sell">$${p.precio_venta.toFixed(2)}</td>
+        <td style="font-family:var(--font-mono);color:var(--accent)">${margin}%</td>
+        <td>${stockBadge(p.stock)}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch (error) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">Error cargando inventario.</div></td></tr>`;
+  }
+}
+
+function filterInventory(value) {
+  renderInventory(value, activeFilter);
+}
+
+function setFilter(cat, btn) {
+  activeFilter = cat;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderInventory(document.getElementById('inv-search').value, cat);
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 7.  TOASTS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function showToast(msg, type = 'success') {
+  const container = document.getElementById('toast-container');
+  const toast     = document.createElement('div');
+  toast.className = `toast ${type}`;
+  const icon      = type === 'success' ? '✓' : '✕';
+  const iconColor = type === 'success' ? 'var(--accent)' : 'var(--red)';
+  toast.innerHTML = `<span style="color:${iconColor};font-weight:700">${icon}</span>${msg}`;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.animation = 'toast-out 0.3s ease forwards';
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+</script>
+</body>
+</html>
