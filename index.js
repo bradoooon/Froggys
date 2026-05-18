@@ -38,7 +38,7 @@ app.get('/api/productos', async (req, res) => {
 });
 
 // ==========================================
-// RUTA 2: Procesar la voz con lógica local
+// RUTA 2: Procesar la voz con lógica local (CORREGIDA)
 // ==========================================
 app.post('/api/procesar-inventario', async (req, res) => {
     const { texto } = req.body;
@@ -64,12 +64,10 @@ app.post('/api/procesar-inventario', async (req, res) => {
 
         let cantidad = null;
 
-        // Primero buscar dígitos
         const digitMatch = textoLower.match(/\b(\d+)\b/);
         if (digitMatch) {
             cantidad = parseInt(digitMatch[1]);
         } else {
-            // Luego buscar palabras numéricas
             for (const [word, val] of Object.entries(numWords)) {
                 if (textoLower.includes(word)) { cantidad = val; break; }
             }
@@ -79,25 +77,24 @@ app.post('/api/procesar-inventario', async (req, res) => {
             return res.status(400).json({ error: 'No detecté la cantidad.' });
         }
 
-        // ── 3. Detectar producto (busca en BD directamente) ─
+        // ── 3. Detectar producto ────────────────────────────
         const { data: productos, error: prodListErr } = await supabase
             .from('productos')
             .select('*');
 
         if (prodListErr) throw prodListErr;
 
-        // Busca qué producto del catálogo aparece en el texto
         const encontrado = productos.find(p =>
             textoLower.includes(p.nombre.toLowerCase())
         );
 
         if (!encontrado) {
             return res.status(400).json({
-                error: `No reconocí el producto. Productos válidos: ${productos.map(p => p.nombre).join(', ')}`
+                error: `No reconocí el producto. Sabores válidos: ${productos.map(p => p.nombre).join(', ')}`
             });
         }
 
-        // ── 4. Actualizar stock ─────────────────────────────
+        // ── 4. Actualizar stock en la tabla productos ───────
         let nuevoStock = encontrado.stock;
         if (accion === 'venta')  nuevoStock -= cantidad;
         if (accion === 'compra') nuevoStock += cantidad;
@@ -108,27 +105,31 @@ app.post('/api/procesar-inventario', async (req, res) => {
             });
         }
 
-        await supabase
+        const { error: errUpdate } = await supabase
             .from('productos')
             .update({ stock: nuevoStock })
             .eq('id', encontrado.id);
 
-        // ── 5. Registrar movimientos en historial ─────────────────
+        if (errUpdate) throw errUpdate;
+
+        // ── 5. REGISTRAR MOVIMIENTOS EN HISTORIAL (¡BLOQUE CRÍTICO!) ──
         if (accion === 'venta') {
             const ingreso = cantidad * encontrado.precio_venta;
-            await supabase.from('ventas').insert([{
+            const { error: errVenta } = await supabase.from('ventas').insert([{
                 producto_id: encontrado.id,
                 cantidad: cantidad,
                 ingreso_total: ingreso
             }]);
+            if (errVenta) throw errVenta; 
         } 
         else if (accion === 'compra') {
             const costo = cantidad * encontrado.precio_compra;
-            await supabase.from('compras').insert([{
+            const { error: errCompra } = await supabase.from('compras').insert([{
                 producto_id: encontrado.id,
                 cantidad: cantidad,
                 costo_total: costo
             }]);
+            if (errCompra) throw errCompra;
         }
 
         // ── 6. Responder al frontend ────────────────────────
@@ -156,7 +157,7 @@ app.post('/api/transcribir', upload.single('audio'), async (req, res) => {
             file:     fs.createReadStream(req.file.path),
             model:    'whisper-large-v3-turbo',
             language: 'es',
-            prompt:   'Vendí, compré, bolis, limón, tamarindo, mango, fresa, coco',
+            prompt:   'Vendí, compré, bolis, limón, tamarindo, mango, fresa, coco, picafresa, bubulubu',
         });
 
         fs.unlink(req.file.path, () => {});
@@ -168,6 +169,61 @@ app.post('/api/transcribir', upload.single('audio'), async (req, res) => {
         console.error('Error Groq detallado:', error.message); // ver el error exacto
         fs.unlink(req.file.path, () => {});
         res.status(500).json({ error: 'Error al transcribir.' });
+    }
+});
+
+// ==========================================
+// RUTA 4: Obtener el Historial Reciente
+// ==========================================
+app.get('/api/historial', async (req, res) => {
+    try {
+        // 1. Traer las últimas 5 ventas con el nombre del producto
+        const { data: ventas, error: errVentas } = await supabase
+            .from('ventas')
+            .select('cantidad, ingreso_total, fecha, productos(nombre)')
+            .order('fecha', { ascending: false })
+            .limit(5);
+        if (errVentas) throw errVentas;
+
+        // 2. Traer las últimas 5 compras
+        const { data: compras, error: errCompras } = await supabase
+            .from('compras')
+            .select('cantidad, costo_total, fecha, productos(nombre)')
+            .order('fecha', { ascending: false })
+            .limit(5);
+        if (errCompras) throw errCompras;
+
+        // 3. Darles un formato uniforme a ambos
+        const historial = [];
+        ventas.forEach(v => {
+            historial.push({
+                tipo: 'venta',
+                texto: `Vendí ${v.cantidad} bolis de ${v.productos.nombre}`,
+                // Convertimos explícitamente a número por si Postgres lo manda como String
+                monto: parseFloat(v.ingreso_total), 
+                fecha: new Date(v.fecha)
+            });
+        });
+        
+        compras.forEach(c => {
+            historial.push({
+                tipo: 'compra',
+                texto: `Compré ${c.cantidad} bolis de ${c.productos.nombre}`,
+                // Convertimos explícitamente a número
+                monto: parseFloat(c.costo_total), 
+                fecha: new Date(c.fecha)
+            });
+        });
+
+        // 4. Ordenar todo junto por fecha más reciente
+        historial.sort((a, b) => b.fecha - a.fecha);
+
+        // 5. Devolver solo los 6 movimientos más recientes
+        res.json(historial.slice(0, 6));
+
+    } catch (error) {
+        console.error("Error obteniendo historial:", error);
+        res.status(500).json({ error: 'Error al cargar el historial' });
     }
 });
 

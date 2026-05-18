@@ -896,7 +896,7 @@
             <div class="ai-response-box">
               <div class="ai-response-header">
                 <span class="ai-badge">IA</span>
-                <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-3)">Gemini 1.5 Flash</span>
+                <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-3)">Groq</span>
               </div>
               <div class="ai-response-body" id="ai-response-body">
                 El resultado del procesamiento aparecerá aquí…
@@ -1243,6 +1243,9 @@ async function enviarAlBackend(phrase) {
     document.getElementById('voice-headline').textContent = 'Toca para grabar';
     addHistoryItem(phrase);
     showToast('Transacción registrada.', 'success');
+    // Actualizar las listas después de una transacción exitosa
+    loadHistory(); 
+    if (chartsInitialized) renderInventory(); // El stock también se refresca por detrás
  
   } catch (error) {
     aiBody.textContent = 'Error al conectar con el servidor.';
@@ -1252,43 +1255,57 @@ async function enviarAlBackend(phrase) {
   }
 }
 
-// ── History ────────────────────────────────────
-const historyData = [];
-
-function addHistoryItem(phrase) {
-  const isVenta = phrase.toLowerCase().startsWith('vend');
-  historyData.unshift({ phrase, isVenta, time: new Date() });
-
+// ── History (Conectado a la BD) ─────────────────
+async function loadHistory() {
   const list = document.getElementById('history-list');
-  if (!list) return;
-
-  const item = document.createElement('div');
-  item.className = 'history-item';
-
-  const pad = n => String(n).padStart(2,'0');
-  const t   = new Date();
-  const timeStr = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
-
-  item.innerHTML = `
-    <div class="history-icon ${isVenta ? 'sale':'purchase'}">
-      ${isVenta ? '↑' : '↓'}
-    </div>
-    <div class="history-text">
-      <p class="history-title">${phrase}</p>
-      <p class="history-time">Hace un momento · ${timeStr}</p>
-    </div>
-    <span class="history-amount ${isVenta ? 'sale':'purchase'}">
-      ${isVenta ? 'Venta' : 'Compra'}
-    </span>
-  `;
-
-  list.prepend(item);
+  list.innerHTML = '<div class="thinking" style="padding:20px;justify-content:center;"><span></span><span></span><span></span></div>';
+ 
+  try {
+    const res   = await fetch('/api/historial');
+    const datos = await res.json();
+ 
+    list.innerHTML = '';
+ 
+    if (datos.length === 0) {
+      list.innerHTML = '<p style="text-align:center;color:var(--text-3);font-size:12px;padding:20px;">No hay transacciones aún.</p>';
+      return;
+    }
+ 
+    datos.forEach(item => {
+      const isVenta = item.tipo === 'venta';
+      const t       = new Date(item.fecha);
+      const pad     = n => String(n).padStart(2,'0');
+      const timeStr = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+ 
+      const el = document.createElement('div');
+      el.className = 'history-item';
+      el.innerHTML = `
+        <div class="history-icon ${isVenta ? 'sale' : 'purchase'}">
+          ${isVenta ? '↑' : '↓'}
+        </div>
+        <div class="history-text">
+          <p class="history-title">${item.texto}</p>
+          <p class="history-time">${timeStr}</p>
+        </div>
+        <span class="history-amount ${isVenta ? 'sale' : 'purchase'}">
+          $${item.monto.toFixed(2)}
+        </span>
+      `;
+      list.appendChild(el);
+    });
+ 
+  } catch (error) {
+    list.innerHTML = '<p style="color:var(--red);font-size:12px;padding:16px;">Error al cargar historial.</p>';
+  }
 }
-
-// Init some history
-['Vendí 4 aguas de limón', 'Compré 10 leches', 'Vendí 3 refrescos'].forEach((p, i) => {
-  setTimeout(() => addHistoryItem(p), i * 80);
-});
+ 
+// Recargar historial después de cada transacción exitosa
+function addHistoryItem() {
+  loadHistory();
+}
+ 
+// Cargar historial al abrir la página
+loadHistory();
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 5.  DASHBOARD – KPIs + CHARTS
