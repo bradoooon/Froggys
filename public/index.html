@@ -833,6 +833,15 @@
       <span class="tooltip">Inventario</span>
     </button>
 
+    <!-- History complete -->
+    <button class="nav-btn" data-section="historial" onclick="navigate('historial', this)" aria-label="Historial">
+      <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+      </svg>
+      <span class="tooltip">Historial</span>
+    </button>
+
     <div class="sidebar-spacer"></div>
 
     <!-- Settings stub -->
@@ -1030,6 +1039,45 @@
       </div>
     </section>
 
+    <!-- ══════════ SECTION: HISTORY ══════════ -->
+    <section class="section" id="section-historial">
+      <div class="section-header">
+        <p class="section-eyebrow">// reporte de ingresos y egresos</p>
+        <h1 class="section-title">Historial Mensual</h1>
+      </div>
+
+      <div class="card" style="margin-bottom: 24px;">
+        <div class="card-pad" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px;">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <label style="font-family:var(--font-mono); font-size:11px; color:var(--text-3); text-transform:uppercase;">Período:</label>
+            <select class="search-box" id="hist-mes-select" onchange="filtrarHistorialMes()" style="cursor:pointer; max-width:200px;">
+              </select>
+          </div>
+          
+          <div id="hist-summary" style="display:flex; align-items:center; gap:24px;">
+            </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Hora</th>
+              <th>Tipo</th>
+              <th>Producto</th>
+              <th>Cant.</th>
+              <th>P. Unit.</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="hist-body">
+            </tbody>
+        </table>
+      </div>
+    </section>
+
   </div><!-- /main -->
 </div><!-- /shell -->
 
@@ -1040,44 +1088,11 @@
      JAVASCRIPT
 ════════════════════════════════════════════════════ -->
 <script>
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// 1.  MOCK DATA (replace with /api/... fetch calls)
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-const MOCK_PRODUCTOS = [
-  { id:1,  nombre:'Agua de Limón 500ml',  precio_compra:4.50, precio_venta:12.00, stock:48, categoria:'Bebidas' },
-  { id:2,  nombre:'Leche Entera 1L',      precio_compra:18.00, precio_venta:26.00, stock:5, categoria:'Lácteos' },
-  { id:3,  nombre:'Refresco Cola 600ml',  precio_compra:8.00,  precio_venta:16.00, stock:22, categoria:'Bebidas' },
-  { id:4,  nombre:'Papas Fritas 45g',     precio_compra:9.50,  precio_venta:18.00, stock:3, categoria:'Snacks' },
-  { id:5,  nombre:'Yogurt Natural 1kg',   precio_compra:22.00, precio_venta:38.00, stock:0, categoria:'Lácteos' },
-  { id:6,  nombre:'Agua Mineral 1.5L',    precio_compra:6.00,  precio_venta:14.00, stock:60, categoria:'Bebidas' },
-  { id:7,  nombre:'Jugo de Naranja 1L',   precio_compra:20.00, precio_venta:34.00, stock:11, categoria:'Bebidas' },
-  { id:8,  nombre:'Queso Oaxaca 400g',    precio_compra:38.00, precio_venta:65.00, stock:7, categoria:'Lácteos' },
-  { id:9,  nombre:'Galletas Marias 150g', precio_compra:7.00,  precio_venta:15.00, stock:18, categoria:'Snacks' },
-  { id:10, nombre:'Sabritas Original',    precio_compra:11.00, precio_venta:22.00, stock:2, categoria:'Snacks' },
-];
-
-const MOCK_VENTAS_HOY = [
-  { producto:'Agua de Limón 500ml', cantidad:4, ingreso_total:48.00, fecha: new Date(Date.now()-3*60000) },
-  { producto:'Leche Entera 1L',     cantidad:2, ingreso_total:52.00, fecha: new Date(Date.now()-12*60000) },
-  { producto:'Papas Fritas 45g',    cantidad:3, ingreso_total:54.00, fecha: new Date(Date.now()-25*60000) },
-  { producto:'Refresco Cola 600ml', cantidad:5, ingreso_total:80.00, fecha: new Date(Date.now()-45*60000) },
-  { producto:'Agua Mineral 1.5L',   cantidad:2, ingreso_total:28.00, fecha: new Date(Date.now()-80*60000) },
-];
-
-const MOCK_INGRESOS_7D = {
-  labels: ['Lun','Mar','Mié','Jue','Vie','Sáb','Hoy'],
-  data:   [320, 480, 290, 670, 510, 890, 262],
-};
-
-const MOCK_TOP_PRODUCTOS = {
-  labels: ['Agua Limón','Refresco','Leche','Papas','Agua Mineral'],
-  data:   [48, 32, 28, 19, 15],
-};
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 2.  NAVIGATION
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-const BREADCRUMBS = { voz:'Panel de Voz', dashboard:'Dashboard', inventario:'Inventario' };
+const BREADCRUMBS = { voz:'Panel de Voz', dashboard:'Dashboard', inventario:'Inventario', history:'Historial' };
 
 function navigate(section, btn) {
   // Sections
@@ -1094,6 +1109,7 @@ function navigate(section, btn) {
   // Init charts lazily
   if (section === 'dashboard') initCharts();
   if (section === 'inventario') renderInventory();
+  if (section === 'historial') initHistorial();
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1308,116 +1324,124 @@ function addHistoryItem() {
 loadHistory();
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// 5.  DASHBOARD – KPIs + CHARTS
+// 5.  DASHBOARD – KPIs + CHARTS (PRODUCCIÓN REAL)
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 let chartsInitialized = false;
 
-function initCharts() {
+async function initCharts() {
   if (chartsInitialized) return;
-  chartsInitialized = true;
+  
+  try {
+    const res = await fetch('/api/dashboard');
+    const metricas = await res.json();
+    
+    // Marcamos como inicializado solo si la petición fue exitosa
+    chartsInitialized = true; 
 
-  // KPIs (derived from mock data)
-  const totalVentas   = MOCK_VENTAS_HOY.reduce((s,v) => s + v.ingreso_total, 0);
-  const gananciaTotal = MOCK_VENTAS_HOY.reduce((s,v) => {
-    // rough margin: ~40% of revenue
-    return s + v.ingreso_total * 0.42;
-  }, 0);
-  const lowStock = MOCK_PRODUCTOS.filter(p => p.stock <= 5).length;
+    // 1. Animar KPIs
+    animateValue('kpi-ventas', 0, metricas.kpis.ventasHoy, 800, v => `$${v.toFixed(2)}`);
+    animateValue('kpi-ganancia', 0, metricas.kpis.gananciaNeta, 900, v => `$${v.toFixed(2)}`);
+    animateValue('kpi-tx', 0, metricas.kpis.transacciones, 600, v => Math.round(v));
+    animateValue('kpi-low', 0, metricas.kpis.stockBajo, 500, v => Math.round(v));
 
-  animateValue('kpi-ventas', 0, totalVentas, 800, v => `$${v.toFixed(2)}`);
-  animateValue('kpi-ganancia', 0, gananciaTotal, 900, v => `$${v.toFixed(2)}`);
-  animateValue('kpi-tx', 0, MOCK_VENTAS_HOY.length, 600, v => Math.round(v));
-  animateValue('kpi-low', 0, lowStock, 500, v => Math.round(v));
+    // 1.5 Función para actualizar los Deltas (Crecimiento vs Ayer)
+    const renderDelta = (id, valor) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      
+      let claseColor = 'neutral';
+      let flecha = '─'; // Línea neutra por defecto
+      let prefijo = '';
 
-  // ─── Chart.js global defaults ───
-  Chart.defaults.color = '#7a8fa6';
-  Chart.defaults.font.family = "'Fira Code', monospace";
-  Chart.defaults.font.size   = 11;
-  Chart.defaults.borderColor = '#1e2733';
-
-  // ─── Line chart: ingresos 7 días ───
-  const ctxLine = document.getElementById('chart-ingresos').getContext('2d');
-  const gradient = ctxLine.createLinearGradient(0, 0, 0, 200);
-  gradient.addColorStop(0,   'rgba(0,229,160,0.3)');
-  gradient.addColorStop(1,   'rgba(0,229,160,0.0)');
-
-  new Chart(ctxLine, {
-    type: 'line',
-    data: {
-      labels: MOCK_INGRESOS_7D.labels,
-      datasets: [{
-        label: 'Ingresos ($)',
-        data: MOCK_INGRESOS_7D.data,
-        fill: true,
-        backgroundColor: gradient,
-        borderColor: '#00e5a0',
-        borderWidth: 2,
-        pointBackgroundColor: '#00e5a0',
-        pointRadius: 4,
-        pointHoverRadius: 6,
-        tension: 0.4,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { color: '#1e2733' } },
-        y: { grid: { color: '#1e2733' }, ticks: { callback: v => `$${v}` } },
+      if (valor > 0) {
+        claseColor = 'up';
+        flecha = '<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>';
+        prefijo = '+';
+      } else if (valor < 0) {
+        claseColor = 'down';
+        flecha = '<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
       }
-    }
-  });
 
-  // ─── Bar chart: top productos ───
-  const ctxBar = document.getElementById('chart-productos').getContext('2d');
-  new Chart(ctxBar, {
-    type: 'bar',
-    data: {
-      labels: MOCK_TOP_PRODUCTOS.labels,
-      datasets: [{
-        label: 'Unidades vendidas',
-        data: MOCK_TOP_PRODUCTOS.data,
-        backgroundColor: [
-          '#00e5a044','#00e5a077','#00e5a0aa','#00e5a0cc','#00e5a0',
-        ],
-        borderColor: '#00e5a0',
-        borderWidth: 1,
-        borderRadius: 6,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { display: false } },
-        y: { grid: { color: '#1e2733' } },
-      }
-    }
-  });
+      el.className = `kpi-delta ${claseColor}`;
+      // Usamos toFixed(1) para mostrar solo un decimal (ej. +12.4%)
+      el.innerHTML = `${flecha} ${prefijo}${valor.toFixed(1)}% vs ayer`;
+    };
 
-  // ─── Recent sales table ───
-  const tbody = document.getElementById('recent-sales-body');
-  MOCK_VENTAS_HOY.forEach(v => {
-    const pad = n => String(n).padStart(2,'0');
-    const t   = v.fecha;
-    const row = document.createElement('tr');
-    row.innerHTML = `
-      <td>${v.producto}</td>
-      <td style="font-family:var(--font-mono)">${v.cantidad}</td>
-      <td style="font-family:var(--font-mono);color:var(--accent)">$${v.ingreso_total.toFixed(2)}</td>
-      <td style="font-family:var(--font-mono);color:var(--text-3)">${pad(t.getHours())}:${pad(t.getMinutes())}</td>
-    `;
-    tbody.appendChild(row);
-  });
+    renderDelta('kpi-ventas-delta', metricas.kpis.deltaVentas);
+    renderDelta('kpi-ganancia-delta', metricas.kpis.deltaGanancias);
 
-  // ─── fetch real data example ───
-  // fetch('/api/dashboard').then(r=>r.json()).then(data => { /* update KPIs & charts */ });
+    // 2. Tabla Ventas Recientes
+    const tbody = document.getElementById('recent-sales-body');
+    tbody.innerHTML = '';
+    metricas.ventasRecientes.forEach(v => {
+      const pad = n => String(n).padStart(2,'0');
+      const t = new Date(v.fecha);
+      const row = document.createElement('tr');
+      row.innerHTML = `
+        <td>${v.producto}</td>
+        <td style="font-family:var(--font-mono)">${v.cantidad}</td>
+        <td style="font-family:var(--font-mono);color:var(--accent)">$${v.ingreso_total.toFixed(2)}</td>
+        <td style="font-family:var(--font-mono);color:var(--text-3)">${pad(t.getHours())}:${pad(t.getMinutes())}</td>
+      `;
+      tbody.appendChild(row);
+    });
+
+    // 3. Gráficas con Datos Reales
+    Chart.defaults.color = '#7a8fa6';
+    Chart.defaults.font.family = "'Fira Code', monospace";
+    Chart.defaults.font.size   = 11;
+    Chart.defaults.borderColor = '#1e2733';
+
+    // Gráfica Lineal
+    const ctxLine = document.getElementById('chart-ingresos').getContext('2d');
+    const gradient = ctxLine.createLinearGradient(0, 0, 0, 200);
+    gradient.addColorStop(0, 'rgba(0,229,160,0.3)');
+    gradient.addColorStop(1, 'rgba(0,229,160,0.0)');
+
+    new Chart(ctxLine, {
+      type: 'line',
+      data: {
+        labels: metricas.graficas.ingresos7D.labels,
+        datasets: [{
+          label: 'Ingresos ($)',
+          data: metricas.graficas.ingresos7D.data,
+          fill: true,
+          backgroundColor: gradient,
+          borderColor: '#00e5a0',
+          borderWidth: 2,
+          pointBackgroundColor: '#00e5a0',
+          tension: 0.4,
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+
+    // Gráfica de Barras
+    const ctxBar = document.getElementById('chart-productos').getContext('2d');
+    new Chart(ctxBar, {
+      type: 'bar',
+      data: {
+        labels: metricas.graficas.topProductos.labels,
+        datasets: [{
+          label: 'Unidades vendidas',
+          data: metricas.graficas.topProductos.data,
+          backgroundColor: ['#00e5a044','#00e5a077','#00e5a0aa','#00e5a0cc','#00e5a0'],
+          borderColor: '#00e5a0',
+          borderWidth: 1,
+          borderRadius: 6,
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+
+  } catch (error) {
+    console.error("Error al pintar los gráficos reales:", error);
+  }
 }
 
 function animateValue(id, from, to, duration, fmt) {
-  const el    = document.getElementById(id);
+  const el = document.getElementById(id);
+  if (!el) return; // Previene errores si el elemento no existe
   const start = performance.now();
   const tick  = now => {
     const p = Math.min((now - start) / duration, 1);
@@ -1499,7 +1523,176 @@ function setFilter(cat, btn) {
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// 7.  TOASTS
+// 7.  HISTORIAL DE MOVIMIENTOS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 
+// ── Mock data (reemplazar con fetch('/api/historial-completo')) ──
+const MOCK_HISTORIAL = [
+  // Enero
+  { fecha:'2026-01-05', tipo:'venta',  producto:'Boli Limón',       cantidad:8,  precio_unit:5, total:40 },
+  { fecha:'2026-01-05', tipo:'compra', producto:'Boli Fresa',        cantidad:50, precio_unit:2, total:100 },
+  { fecha:'2026-01-12', tipo:'venta',  producto:'Boli Tamarindo',    cantidad:5,  precio_unit:5, total:25 },
+  { fecha:'2026-01-18', tipo:'compra', producto:'Boli Mango',        cantidad:30, precio_unit:2, total:60 },
+  { fecha:'2026-01-22', tipo:'venta',  producto:'Boli Mango',        cantidad:12, precio_unit:5, total:60 },
+  { fecha:'2026-01-29', tipo:'venta',  producto:'Boli Fresa',        cantidad:7,  precio_unit:5, total:35 },
+  // Febrero
+  { fecha:'2026-02-03', tipo:'compra', producto:'Boli Limón',        cantidad:40, precio_unit:2, total:80 },
+  { fecha:'2026-02-07', tipo:'venta',  producto:'Boli Coco',         cantidad:6,  precio_unit:5, total:30 },
+  { fecha:'2026-02-14', tipo:'venta',  producto:'Boli Limón',        cantidad:20, precio_unit:5, total:100 },
+  { fecha:'2026-02-14', tipo:'venta',  producto:'Boli Fresa',        cantidad:10, precio_unit:5, total:50 },
+  { fecha:'2026-02-20', tipo:'compra', producto:'Boli Tamarindo',    cantidad:60, precio_unit:2, total:120 },
+  { fecha:'2026-02-25', tipo:'venta',  producto:'Boli Tamarindo',    cantidad:15, precio_unit:5, total:75 },
+  // Marzo
+  { fecha:'2026-03-01', tipo:'compra', producto:'Boli Guayaba',      cantidad:40, precio_unit:2, total:80 },
+  { fecha:'2026-03-04', tipo:'venta',  producto:'Boli Guayaba',      cantidad:9,  precio_unit:5, total:45 },
+  { fecha:'2026-03-10', tipo:'venta',  producto:'Boli Limón',        cantidad:14, precio_unit:5, total:70 },
+  { fecha:'2026-03-15', tipo:'compra', producto:'Boli Mango',        cantidad:50, precio_unit:2, total:100 },
+  { fecha:'2026-03-19', tipo:'venta',  producto:'Boli Mango',        cantidad:18, precio_unit:5, total:90 },
+  { fecha:'2026-03-28', tipo:'venta',  producto:'Boli Piña',         cantidad:11, precio_unit:5, total:55 },
+  // Abril
+  { fecha:'2026-04-02', tipo:'compra', producto:'Boli Limón',        cantidad:60, precio_unit:2, total:120 },
+  { fecha:'2026-04-05', tipo:'venta',  producto:'Boli Limón',        cantidad:22, precio_unit:5, total:110 },
+  { fecha:'2026-04-09', tipo:'venta',  producto:'Boli Mazapán',      cantidad:8,  precio_unit:6, total:48 },
+  { fecha:'2026-04-14', tipo:'compra', producto:'Boli Oreo',         cantidad:40, precio_unit:3, total:120 },
+  { fecha:'2026-04-16', tipo:'venta',  producto:'Boli Oreo',         cantidad:12, precio_unit:6, total:72 },
+  { fecha:'2026-04-22', tipo:'venta',  producto:'Boli Tamarindo',    cantidad:19, precio_unit:5, total:95 },
+  { fecha:'2026-04-30', tipo:'compra', producto:'Boli Fresa',        cantidad:50, precio_unit:2, total:100 },
+  // Mayo
+  { fecha:'2026-05-03', tipo:'venta',  producto:'Boli Fresa',        cantidad:16, precio_unit:5, total:80 },
+  { fecha:'2026-05-05', tipo:'venta',  producto:'Boli Limón',        cantidad:10, precio_unit:5, total:50 },
+  { fecha:'2026-05-10', tipo:'compra', producto:'Boli Guanábana',    cantidad:30, precio_unit:2, total:60 },
+  { fecha:'2026-05-12', tipo:'venta',  producto:'Boli Guanábana',    cantidad:7,  precio_unit:6, total:42 },
+  { fecha:'2026-05-18', tipo:'venta',  producto:'Boli Mango Chile',  cantidad:13, precio_unit:5, total:65 },
+];
+ 
+let historialInited = false;
+ 
+// ── Generar opciones del dropdown desde Enero 2026 hasta el mes actual ──
+function buildMonthOptions() {
+  const select  = document.getElementById('hist-mes-select');
+  const meses   = ['Enero','Febrero','Marzo','Abril','Mayo','Junio',
+                   'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const now     = new Date();
+  const mesActual = now.getMonth();   // 0-based
+  const anioActual = now.getFullYear();
+ 
+  select.innerHTML = '';
+ 
+  // Desde el mes actual hacia atrás hasta Enero 2026
+  for (let m = mesActual; m >= 0; m--) {
+    const opt   = document.createElement('option');
+    opt.value   = `${anioActual}-${String(m + 1).padStart(2,'0')}`;
+    opt.textContent = `${meses[m]} ${anioActual}`;
+    select.appendChild(opt);
+  }
+ 
+  // Siempre seleccionar el mes actual por defecto
+  select.selectedIndex = 0;
+}
+ 
+// ── Filtrar y renderizar la tabla conectada a la BD ──
+async function filtrarHistorialMes() {
+  const mesVal = document.getElementById('hist-mes-select').value; // "2026-05"
+  const tbody  = document.getElementById('hist-body');
+  
+  // Mostrar animación de carga local en la tabla
+  tbody.innerHTML = `<tr><td colspan="7"><div class="thinking" style="justify-content:center; padding:30px;"><span></span><span></span><span></span></div></td></tr>`;
+
+  try {
+    // 1. Consumir los datos reales filtrados por mes desde el backend
+    const res = await fetch(`/api/historial-completo?mes=${mesVal}`);
+    const filas = await res.json();
+
+    if (!filas.length) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">Sin movimientos en este período.</div></td></tr>`;
+      renderSummary([], mesVal);
+      return;
+    }
+
+    // 2. Ordenar cronológicamente de más reciente a más antiguo
+    filas.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+
+    tbody.innerHTML = ''; // Limpiar barra de carga
+
+    // 3. Pintar los registros con sus marcas de tiempo reales de la BD
+    filas.forEach((r, i) => {
+      const d = new Date(r.fecha);
+      const pad = n => String(n).padStart(2, '0');
+      
+      const fechaFormateada = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+      const horaFormateada = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+      const tr = document.createElement('tr');
+      tr.style.animationDelay = `${i * 25}ms`;
+      tr.innerHTML = `
+        <td style="font-family:var(--font-mono);color:var(--text-2)">${fechaFormateada}</td>
+        <td style="font-family:var(--font-mono);color:var(--text-3)">${horaFormateada}</td>
+        <td>
+          <span class="tipo-badge ${r.tipo}">
+            ${r.tipo === 'venta' ? '↑' : '↓'} ${r.tipo.charAt(0).toUpperCase() + r.tipo.slice(1)}
+          </span>
+        </td>
+        <td style="font-weight:500">${r.producto}</td>
+        <td style="font-family:var(--font-mono)">${r.cantidad}</td>
+        <td class="price buy">$${r.precio_unit.toFixed(2)}</td>
+        <td style="font-family:var(--font-mono);font-weight:600;color:${r.tipo === 'venta' ? 'var(--accent)' : 'var(--amber)'}">
+          $${r.total.toFixed(2)}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    // 4. Actualizar las tarjetas de resumen financiero inferiores
+    renderSummary(filas, mesVal);
+
+  } catch (error) {
+    console.error("Error en el renderizado del historial:", error);
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state" style="color:var(--red)">Error al conectar con el servidor de reportes.</div></td></tr>`;
+  }
+}
+ 
+// ── Resumen del mes en la toolbar ──
+function renderSummary(filas, mesVal) {
+  const ventas   = filas.filter(r => r.tipo === 'venta');
+  const compras  = filas.filter(r => r.tipo === 'compra');
+  const totVenta = ventas.reduce((s, r) => s + r.total, 0);
+  const totCompra= compras.reduce((s, r) => s + r.total, 0);
+  const ganancia = totVenta - totCompra;
+ 
+  document.getElementById('hist-summary').innerHTML = `
+    <div class="hist-stat">
+      <span class="hist-stat-label">Ingresos</span>
+      <span class="hist-stat-value" style="color:var(--accent)">$${totVenta.toFixed(2)}</span>
+    </div>
+    <div style="width:1px;height:32px;background:var(--border)"></div>
+    <div class="hist-stat">
+      <span class="hist-stat-label">Egresos</span>
+      <span class="hist-stat-value" style="color:var(--amber)">$${totCompra.toFixed(2)}</span>
+    </div>
+    <div style="width:1px;height:32px;background:var(--border)"></div>
+    <div class="hist-stat">
+      <span class="hist-stat-label">Ganancia neta</span>
+      <span class="hist-stat-value" style="color:${ganancia>=0?'var(--accent)':'var(--red)'}">
+        ${ganancia>=0?'+':''}$${ganancia.toFixed(2)}
+      </span>
+    </div>
+  `;
+}
+ 
+// ── Init (solo la primera vez) ──
+function initHistorial() {
+  if (historialInited) return;
+  historialInited = true;
+  buildMonthOptions();
+  filtrarHistorialMes();
+ 
+  // ── Cuando conectes la BD, reemplaza MOCK_HISTORIAL con: ──
+  // const res = await fetch(`/api/historial-completo?mes=${mesVal}`);
+  // const filas = await res.json();
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 8.  TOASTS
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 function showToast(msg, type = 'success') {
   const container = document.getElementById('toast-container');
