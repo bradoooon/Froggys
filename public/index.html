@@ -1526,45 +1526,6 @@ function setFilter(cat, btn) {
 // 7.  HISTORIAL DE MOVIMIENTOS
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  
-// ── Mock data (reemplazar con fetch('/api/historial-completo')) ──
-const MOCK_HISTORIAL = [
-  // Enero
-  { fecha:'2026-01-05', tipo:'venta',  producto:'Boli Limón',       cantidad:8,  precio_unit:5, total:40 },
-  { fecha:'2026-01-05', tipo:'compra', producto:'Boli Fresa',        cantidad:50, precio_unit:2, total:100 },
-  { fecha:'2026-01-12', tipo:'venta',  producto:'Boli Tamarindo',    cantidad:5,  precio_unit:5, total:25 },
-  { fecha:'2026-01-18', tipo:'compra', producto:'Boli Mango',        cantidad:30, precio_unit:2, total:60 },
-  { fecha:'2026-01-22', tipo:'venta',  producto:'Boli Mango',        cantidad:12, precio_unit:5, total:60 },
-  { fecha:'2026-01-29', tipo:'venta',  producto:'Boli Fresa',        cantidad:7,  precio_unit:5, total:35 },
-  // Febrero
-  { fecha:'2026-02-03', tipo:'compra', producto:'Boli Limón',        cantidad:40, precio_unit:2, total:80 },
-  { fecha:'2026-02-07', tipo:'venta',  producto:'Boli Coco',         cantidad:6,  precio_unit:5, total:30 },
-  { fecha:'2026-02-14', tipo:'venta',  producto:'Boli Limón',        cantidad:20, precio_unit:5, total:100 },
-  { fecha:'2026-02-14', tipo:'venta',  producto:'Boli Fresa',        cantidad:10, precio_unit:5, total:50 },
-  { fecha:'2026-02-20', tipo:'compra', producto:'Boli Tamarindo',    cantidad:60, precio_unit:2, total:120 },
-  { fecha:'2026-02-25', tipo:'venta',  producto:'Boli Tamarindo',    cantidad:15, precio_unit:5, total:75 },
-  // Marzo
-  { fecha:'2026-03-01', tipo:'compra', producto:'Boli Guayaba',      cantidad:40, precio_unit:2, total:80 },
-  { fecha:'2026-03-04', tipo:'venta',  producto:'Boli Guayaba',      cantidad:9,  precio_unit:5, total:45 },
-  { fecha:'2026-03-10', tipo:'venta',  producto:'Boli Limón',        cantidad:14, precio_unit:5, total:70 },
-  { fecha:'2026-03-15', tipo:'compra', producto:'Boli Mango',        cantidad:50, precio_unit:2, total:100 },
-  { fecha:'2026-03-19', tipo:'venta',  producto:'Boli Mango',        cantidad:18, precio_unit:5, total:90 },
-  { fecha:'2026-03-28', tipo:'venta',  producto:'Boli Piña',         cantidad:11, precio_unit:5, total:55 },
-  // Abril
-  { fecha:'2026-04-02', tipo:'compra', producto:'Boli Limón',        cantidad:60, precio_unit:2, total:120 },
-  { fecha:'2026-04-05', tipo:'venta',  producto:'Boli Limón',        cantidad:22, precio_unit:5, total:110 },
-  { fecha:'2026-04-09', tipo:'venta',  producto:'Boli Mazapán',      cantidad:8,  precio_unit:6, total:48 },
-  { fecha:'2026-04-14', tipo:'compra', producto:'Boli Oreo',         cantidad:40, precio_unit:3, total:120 },
-  { fecha:'2026-04-16', tipo:'venta',  producto:'Boli Oreo',         cantidad:12, precio_unit:6, total:72 },
-  { fecha:'2026-04-22', tipo:'venta',  producto:'Boli Tamarindo',    cantidad:19, precio_unit:5, total:95 },
-  { fecha:'2026-04-30', tipo:'compra', producto:'Boli Fresa',        cantidad:50, precio_unit:2, total:100 },
-  // Mayo
-  { fecha:'2026-05-03', tipo:'venta',  producto:'Boli Fresa',        cantidad:16, precio_unit:5, total:80 },
-  { fecha:'2026-05-05', tipo:'venta',  producto:'Boli Limón',        cantidad:10, precio_unit:5, total:50 },
-  { fecha:'2026-05-10', tipo:'compra', producto:'Boli Guanábana',    cantidad:30, precio_unit:2, total:60 },
-  { fecha:'2026-05-12', tipo:'venta',  producto:'Boli Guanábana',    cantidad:7,  precio_unit:6, total:42 },
-  { fecha:'2026-05-18', tipo:'venta',  producto:'Boli Mango Chile',  cantidad:13, precio_unit:5, total:65 },
-];
- 
 let historialInited = false;
  
 // ── Generar opciones del dropdown desde Enero 2026 hasta el mes actual ──
@@ -1616,7 +1577,12 @@ async function filtrarHistorialMes() {
 
     // 3. Pintar los registros con sus marcas de tiempo reales de la BD
     filas.forEach((r, i) => {
-      const d = new Date(r.fecha);
+      // Si la fecha viene sin hora, le inyectamos el mediodía para evitar saltos de zona horaria
+      let dateStr = r.fecha;
+      if (!dateStr.includes('T')) {
+        dateStr += 'T12:00:00'; 
+      }
+      const d = new Date(dateStr);
       const pad = n => String(n).padStart(2, '0');
       
       const fechaFormateada = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;

@@ -375,54 +375,22 @@ app.get('/api/dashboard', async (req, res) => {
 });
 
 // ==========================================
-// RUTA 5: Métricas del Dashboard en Tiempo Real (CON GRÁFICAS)
+// RUTA 7: Historial Mensual Completo
 // ==========================================
+
 app.get('/api/historial-completo', async (req, res) => {
-    const { mes } = req.query; // "2026-05"
-    const desde = `${mes}-01`;
-    const hasta = `${mes}-31`;
-
-    const { data, error } = await supabase
-        .from('ventas')
-        .select('*, productos(nombre, precio_compra)')
-        .gte('fecha', desde)
-        .lte('fecha', hasta)
-        .order('fecha', { ascending: false });
-
-    if (error) return res.status(500).json({ error: error.message });
-
-    const result = data.map(v => ({
-        fecha:       v.fecha.split('T')[0],
-        tipo:        'venta',
-        producto:    v.productos.nombre,
-        cantidad:    v.cantidad,
-        precio_unit: v.ingreso_total / v.cantidad,
-        total:       v.ingreso_total,
-    }));
-
-    res.json(result);
-});
-
-// ==========================================
-// RUTA 6: Historial Mensual Completo
-// ==========================================
-app.get('/api/historial-completo', async (req, res) => {
-    const { mes } = req.query; // Recibe algo como "2026-05"
+    const { mes } = req.query; // "2026-03"
 
     if (!mes) {
         return res.status(400).json({ error: 'Falta especificar el parámetro de mes.' });
     }
 
     try {
-        // 1. Calcular el primer y último momento del mes seleccionado
         const [anio, mesNum] = mes.split('-').map(Number);
-        
-        // Primer día del mes a las 00:00:00
         const fechaInicio = new Date(anio, mesNum - 1, 1);
-        // Primer día del SIGUIENTE mes a las 00:00:00 (para usar menor estricto <)
         const fechaFin = new Date(anio, mesNum, 1);
 
-        // 2. Consultar ventas de ese rango de fechas
+        // 1. Consultar ventas
         const { data: ventas, error: errVentas } = await supabase
             .from('ventas')
             .select('cantidad, ingreso_total, fecha, productos(nombre, precio_venta)')
@@ -431,7 +399,7 @@ app.get('/api/historial-completo', async (req, res) => {
 
         if (errVentas) throw errVentas;
 
-        // 3. Consultar compras de ese rango de fechas
+        // 2. Consultar compras
         const { data: compras, error: errCompras } = await supabase
             .from('compras')
             .select('cantidad, costo_total, fecha, productos(nombre, precio_compra)')
@@ -440,32 +408,37 @@ app.get('/api/historial-completo', async (req, res) => {
 
         if (errCompras) throw errCompras;
 
-        // 4. Formatear y unificar ambos flujos de datos
+        // 3. LOG DE DIAGNÓSTICO: Esto se imprimirá en tu terminal de VS Code
+        console.log(`[DIAGNÓSTICO HISTORIAL] Período: ${mes} | Ventas encontradas: ${ventas?.length || 0} | Compras encontradas: ${compras?.length || 0}`);
+
         const historialCompleto = [];
 
-        ventas.forEach(v => {
-            historialCompleto.push({
-                fecha: v.fecha, // Pasamos el ISO directo para procesar la hora exacta en el front
-                tipo: 'venta',
-                producto: v.productos.nombre,
-                cantidad: v.cantidad,
-                precio_unit: parseFloat(v.productos.precio_venta),
-                total: parseFloat(v.ingreso_total)
+        if (ventas) {
+            ventas.forEach(v => {
+                historialCompleto.push({
+                    fecha: v.fecha,
+                    tipo: 'venta',
+                    producto: v.productos?.nombre || 'Producto no identificado',
+                    cantidad: v.cantidad,
+                    precio_unit: parseFloat(v.productos?.precio_venta || 0),
+                    total: parseFloat(v.ingreso_total)
+                });
             });
-        });
+        }
 
-        compras.forEach(c => {
-            historialCompleto.push({
-                fecha: c.fecha,
-                tipo: 'compra',
-                producto: c.productos.nombre,
-                cantidad: c.cantidad,
-                precio_unit: parseFloat(c.productos.precio_compra),
-                total: parseFloat(c.costo_total)
+        if (compras) {
+            compras.forEach(c => {
+                historialCompleto.push({
+                    fecha: c.fecha,
+                    tipo: 'compra',
+                    producto: c.productos?.nombre || 'Producto no identificado',
+                    cantidad: c.cantidad,
+                    precio_unit: parseFloat(c.productos?.precio_compra || 0),
+                    total: parseFloat(c.costo_total)
+                });
             });
-        });
+        }
 
-        // 5. Devolver el arreglo unificado (el ordenamiento por fecha lo resolverá el cliente)
         res.json(historialCompleto);
 
     } catch (error) {
